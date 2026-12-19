@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -o nounset
+
+SOURCE_FILE=${BASH_SOURCE[0]}
+while [[ -h "$SOURCE_FILE" ]]; do
+  SOURCE_DIR=$(cd -P "$(dirname "$SOURCE_FILE")" >/dev/null 2>&1 && pwd)
+  LINK_TARGET=$(readlink "$SOURCE_FILE")
+  if [[ "$LINK_TARGET" == /* ]]; then SOURCE_FILE=$LINK_TARGET; else SOURCE_FILE=$SOURCE_DIR/$LINK_TARGET; fi
+done
+SCRIPT_DIR=$(cd -P "$(dirname "$SOURCE_FILE")" && pwd -P)
+ROOT_DIR=$(cd "$SCRIPT_DIR/.." && pwd -P)
+GP_EXECUTABLE="$SCRIPT_DIR/$(basename "$SOURCE_FILE")"
+
+# shellcheck source=../lib/common.sh
+source "$ROOT_DIR/lib/common.sh"
+source "$ROOT_DIR/modules/security.sh"
+source "$ROOT_DIR/modules/doctor.sh"
+source "$ROOT_DIR/modules/branches.sh"
+source "$ROOT_DIR/modules/rescue.sh"
+source "$ROOT_DIR/modules/workspace.sh"
+source "$ROOT_DIR/modules/hooks.sh"
+source "$ROOT_DIR/modules/dashboard.sh"
+source "$ROOT_DIR/modules/report.sh"
+
+gp_usage() {
+  cat <<'USAGE'
+GitPilot - Git workflow control center (Bash)
+
+Usage:
+  gitpilot <command> [arguments]
+
+Commands:
+  init                         Initialize this repository and install Git hooks
+  uninstall-hooks              Restore the previous hooks path and remove GitPilot hooks
+  dashboard                    Open the interactive terminal dashboard
+  doctor                       Inspect repository health
+  security scan [--all]        Scan staged changes (or tracked files with --all)
+  branch list                  List local branches and upstreams
+  branch stale [days]          Find branches with no recent commits
+  branch cleanup [base]        Interactively delete branches already merged into base
+  workspace list               List Git worktrees
+  workspace create NAME [BASE] Create a worktree and branch (default base: HEAD)
+  workspace remove PATH        Safely remove a clean worktree
+  rescue                       Browse reflog and create a recovery branch
+  report [FILE]                Generate a repository report
+  hook NAME [ARGS...]          Internal Git hook entry point
+  version                      Print version
+  help                         Show this help
+
+Examples:
+  gitpilot init
+  gitpilot security scan
+  gitpilot workspace create feature/login main
+  gitpilot branch cleanup main
+
+Environment:
+  GITPILOT_MAX_FILE_MB=10      Maximum staged file size before warning/block (MB)
+  GITPILOT_STALE_DAYS=90       Age threshold for stale branch listing
+  NO_COLOR=1                   Disable terminal colors
+USAGE
+}
+
+command=${1:-help}
+shift || true
+case "$command" in
+  help|-h|--help) gp_usage ;;
+  version|-v|--version) printf 'GitPilot %s\n' "$GP_VERSION" ;;
+  init) gp_init_repo ;;
+  uninstall-hooks) gp_uninstall_hooks ;;
+  dashboard) gp_dashboard ;;
+  doctor) gp_doctor ;;
+  security)
+    sub=${1:-scan}; [[ $# -gt 0 ]] && shift || true
+    case "$sub" in
+      scan) mode=staged; [[ "${1:-}" == "--all" ]] && mode=tracked; gp_security_scan "$mode" ;;
+      *) gp_error "Unknown security command: $sub"; gp_usage; exit 2 ;;
+    esac
+    ;;
+  branch)
+    sub=${1:-list}; [[ $# -gt 0 ]] && shift || true
+    case "$sub" in
+      list) gp_branch_list ;;
+      stale) gp_branch_stale "${1:-${GITPILOT_STALE_DAYS:-90}}" ;;
+      cleanup) gp_branch_cleanup "${1:-}" ;;
+      *) gp_error "Unknown branch command: $sub"; gp_usage; exit 2 ;;
+    esac
+    ;;
+  workspace)
+    sub=${1:-list}; [[ $# -gt 0 ]] && shift || true
+    case "$sub" in
+      list) gp_workspace_list ;;
+      create) gp_workspace_create "${1:-}" "${2:-HEAD}" ;;
+      remove) gp_workspace_remove "${1:-}" ;;
+      *) gp_error "Unknown workspace command: $sub"; gp_usage; exit 2 ;;
+    esac
+    ;;
+  rescue) gp_rescue ;;
+  report) gp_report "${1:-}" ;;
+  hook) gp_hook_run "${1:-}" "${2:-}" ;;
+  *) gp_error "Unknown command: $command"; gp_usage; exit 2 ;;
+esac

@@ -17,6 +17,10 @@ gp_branch_list() {
 gp_branch_stale() {
   gp_require_repo || return 2
   local days=${1:-${GITPILOT_STALE_DAYS:-90}} now
+  if [[ ! "$days" =~ ^[0-9]+$ ]]; then
+    gp_error "Stale threshold must be a non-negative number of days."
+    return 2
+  fi
   now=$(date +%s)
   gp_title "GitPilot / Potentially Stale Branches"
   printf 'Threshold: %s days without a commit\n\n' "$days"

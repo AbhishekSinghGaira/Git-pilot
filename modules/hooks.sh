@@ -18,11 +18,15 @@ if [[ -n "$PREVIOUS_HOOKS" && "$PREVIOUS_HOOKS" != "$HOOK_DIR" && -x "$PREVIOUS_
 fi
 BIN_PATH=""
 [[ -f "$STATE_DIR/bin-path" ]] && IFS= read -r BIN_PATH < "$STATE_DIR/bin-path"
-if [[ -z "$BIN_PATH" || ! -x "$BIN_PATH" ]]; then
+if [[ -z "$BIN_PATH" || ( ! -f "$BIN_PATH" && ! -f "${BIN_PATH%.exe}.exe" ) ]]; then
   echo "GitPilot hook error: executable not found. Re-run 'gitpilot init'." >&2
   exit 1
 fi
-exec "$BIN_PATH" hook "$HOOK_NAME" "$@"
+if [[ -x "$BIN_PATH" ]]; then
+  exec "$BIN_PATH" hook "$HOOK_NAME" "$@"
+else
+  exec bash "$BIN_PATH" hook "$HOOK_NAME" "$@"
+fi
 HOOK
   chmod +x "$target"
 }
@@ -66,6 +70,26 @@ gp_init_repo() {
   gp_ok "Git hooks installed (pre-commit, commit-msg, pre-push)."
   [[ -n "$old_hooks" ]] && gp_info "Existing hooks will be chained from: $old_hooks"
   gp_info "GitPilot state is stored in the repository's Git metadata, not in your working tree."
+}
+
+gp_uninstall_hooks() {
+  gp_require_repo || return 2
+  local current_hooks old_hooks had_custom
+  current_hooks=$(git config --local --get core.hooksPath 2>/dev/null || true)
+  had_custom=$(cat "$GP_HOME/had-custom-hooks-path" 2>/dev/null || printf '0')
+  old_hooks=$(cat "$GP_HOME/previous-hooks-path" 2>/dev/null || true)
+
+  if [[ "$had_custom" == "1" && -n "$old_hooks" ]]; then
+    git config --local core.hooksPath "$old_hooks" || return 1
+  else
+    git config --local --unset-all core.hooksPath >/dev/null 2>&1 || true
+  fi
+
+  if [[ "$current_hooks" == "$GP_HOME/hooks" || -d "$GP_HOME/hooks" ]]; then
+    rm -rf -- "$GP_HOME/hooks"
+  fi
+  rm -f -- "$GP_HOME/bin-path" "$GP_HOME/previous-hooks-path" "$GP_HOME/had-custom-hooks-path"
+  gp_ok "GitPilot hooks uninstalled."
 }
 
 gp_hook_run() {

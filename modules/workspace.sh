@@ -39,7 +39,7 @@ gp_workspace_remove() {
   [[ -n "$path" ]] || { gp_error "Usage: gitpilot workspace remove <worktree-path>"; return 2; }
   local abs
   abs=$(gp_abs_path "$path" "$GP_ROOT") || return 1
-  gp_info "Git will refuse to remove a worktree with uncomitted change unless --force is used (GitPilots never adds --force)."
+  gp_info "Git will refuse to remove a worktree with uncommitted changes unless --force is used (GitPilot never adds --force)."
   gp_confirm "Remove worktree '$abs'?" || { gp_info "Cancelled."; return 0;}
   git worktree remove "$abs" 
 }

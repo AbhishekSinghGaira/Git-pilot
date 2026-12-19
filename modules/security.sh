@@ -89,7 +89,7 @@ gp_security_scan() {
 
   gp_rule
   if ((findings > 0)); then
-    gp_error "$findings potential issue(s) found. Review before commiting."
+    gp_error "$findings potential issue(s) found. Review before committing."
     return 1
   fi
   gp_ok "No configured security checks failed."
